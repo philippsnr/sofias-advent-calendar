@@ -230,11 +230,6 @@ h1{cursor:default;-webkit-user-select:none;user-select:none}
 .sleigh{position:absolute;top:96px;left:-90px;width:84px;height:auto;opacity:.75;animation:fly 32s linear infinite 5s}
 @keyframes fly{0%{transform:translate(0,0)}14%{transform:translate(calc(100vw + 180px),-46px)}100%{transform:translate(calc(100vw + 180px),-46px)}}
 
-.sound{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;z-index:4;width:40px;height:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(245,248,255,.12);border:1px solid rgba(245,248,255,.28);color:var(--snow);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-.sound svg{width:20px;height:20px}
-.sound .off{display:none}
-.sound.muted .on{display:none}
-.sound.muted .off{display:inline}
 footer{position:relative;text-align:center;color:var(--ink);font-size:.98rem;padding:0 20px 56px;margin-top:-6px}
 footer::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:50%;width:100vw;transform:translateX(-50%);background:var(--snow)}
 
@@ -291,7 +286,6 @@ button:focus-visible{outline:3px solid var(--blau);outline-offset:2px}
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
-<button type="button" class="sound" id="soundBtn" aria-label="Sound on" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
 <main>
   <section class="hero">
     <div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i></div>
@@ -800,8 +794,7 @@ const SONG_SRC="music/drew-barrymore.mp3";
 let TT=null, playing=false;
 const song=new Audio(); song.preload="auto"; song.src=SONG_SRC;
 song.addEventListener("playing",()=>{ playing=true; TT&&TT.classList.add("playing"); });
-song.addEventListener("pause",()=>{ playing=false; TT&&TT.classList.remove("playing"); HUSH.duck(false); });
-song.addEventListener("play",()=>HUSH.duck(true));
+song.addEventListener("pause",()=>{ playing=false; TT&&TT.classList.remove("playing"); });
 song.addEventListener("ended",()=>{ song.currentTime=0; });
 function toggleMusic(g){
   TT=g;
@@ -1230,7 +1223,7 @@ function snowLevel(){
   if(now>=new Date(y,11,24)) return 1;
   return (now.getDate()-1)/23;
 }
-function updateSnow(){ const l=snowLevel(); snowCount=Math.round(SNOW_MIN+(SNOW_MAX-SNOW_MIN)*l); snowSpeed=1+l*.45; try{ HUSH.level(); }catch(e){} }
+function updateSnow(){ const l=snowLevel(); snowCount=Math.round(SNOW_MIN+(SNOW_MAX-SNOW_MIN)*l); snowSpeed=1+l*.45; }
 for(let i=0;i<SNOW_MAX;i++){ const z=Math.random(); flakes.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:.7+z*2.8,s:.2+z*.9,d:Math.random()*6,o:.35+z*.6}); }
 const COLS=["#ffcf73","#ec5a8f","#6aa6ee","#f5f8ff"];
 function burst(){ if(reduce) return; const ox=innerWidth*(.3+Math.random()*.4), oy=innerHeight*(.3+Math.random()*.15); for(let i=0;i<110;i++){ const a=Math.random()*Math.PI*2, v=2+Math.random()*7; extra.push({x:ox,y:oy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,r:1.8+Math.random()*3.2,life:120+Math.random()*40,c:COLS[i%4],star:i%5===0}); } kick(); }
@@ -1252,51 +1245,6 @@ function tick(t){
 }
 function kick(){ if(!running){ running=true; requestAnimationFrame(tick); } }
 kick();
-
-/* ---------- Snowfall sound ----------
-   A very soft, muffled hush, like a quiet snowy evening. Synthesized, no files.
-   It grows a little with the snow towards Christmas Eve. Browsers allow sound only
-   after a tap, so it fades in with the first tap anywhere. The button top left mutes it. */
-const HUSH=(()=>{
-  const AC=window.AudioContext||window.webkitAudioContext, KEY="wintertrail:sound";
-  const btn=document.getElementById("soundBtn");
-  if(!AC){ btn.hidden=true; return {duck(){}, level(){}}; }
-  let on=true; try{ on=localStorage.getItem(KEY)!=="off"; }catch(e){}
-  let ctx=null, out=null, ducked=false;
-  const target=()=> (ducked ? .2 : 1) * (.75 + .5*snowLevel());
-  function build(){
-    ctx=new AC();
-    const sr=ctx.sampleRate, len=sr*4, buf=ctx.createBuffer(1,len,sr), d=buf.getChannelData(0);
-    // pink noise (Paul Kellet), gentler than white noise
-    let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
-    for(let i=0;i<len;i++){ const w=Math.random()*2-1;
-      b0=.99886*b0+w*.0555179; b1=.99332*b1+w*.0750759; b2=.969*b2+w*.153852; b3=.8665*b3+w*.3104856; b4=.55*b4+w*.5329522; b5=-.7616*b5-w*.016898;
-      d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11; b6=w*.115926; }
-    // crossfade the loop ends so there is no click
-    const xf=Math.floor(sr*.25); for(let i=0;i<xf;i++){ const k=i/xf; d[i]=d[i]*k+d[len-xf+i]*(1-k); }
-    const src=ctx.createBufferSource(); src.buffer=buf; src.loop=true; src.loopStart=0; src.loopEnd=(len-xf)/sr;
-    const hp=ctx.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=180;
-    const lp=ctx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=900; lp.Q.value=.3;
-    const swell=ctx.createGain(); swell.gain.value=.2;
-    const l1=ctx.createOscillator(), l1g=ctx.createGain(); l1.frequency.value=.045; l1g.gain.value=.07; l1.connect(l1g).connect(swell.gain);
-    const l2=ctx.createOscillator(), l2g=ctx.createGain(); l2.frequency.value=.07; l2g.gain.value=260; l2.connect(l2g).connect(lp.frequency);
-    out=ctx.createGain(); out.gain.value=0;
-    src.connect(hp).connect(lp).connect(swell).connect(out).connect(ctx.destination);
-    src.start(); l1.start(); l2.start();
-    out.gain.setTargetAtTime(on?target():0, ctx.currentTime+.1, 1.5);
-  }
-  function unlock(){ if(!on) return; if(!ctx) build(); if(ctx.state!=="running") ctx.resume().catch(()=>{}); }
-  function set(v,tc){ if(ctx) out.gain.setTargetAtTime(v,ctx.currentTime,tc); }
-  function paint(){ btn.classList.toggle("muted",!on); btn.setAttribute("aria-pressed",String(on)); btn.setAttribute("aria-label",on?"Sound on":"Sound off"); }
-  btn.addEventListener("click",e=>{
-    e.stopPropagation(); on=!on; try{ localStorage.setItem(KEY,on?"on":"off"); }catch(err){}
-    paint(); if(on){ unlock(); set(target(),.4); } else set(0,.15);
-  });
-  ["click","touchend","keydown"].forEach(ev=>document.addEventListener(ev,unlock,true));
-  document.addEventListener("visibilitychange",()=>{ if(!ctx) return; if(document.hidden) ctx.suspend().catch(()=>{}); else if(on) ctx.resume().catch(()=>{}); });
-  paint();
-  return { duck(v){ ducked=v; if(on) set(target(),.5); }, level(){ if(on) set(target(),2); } };
-})();
 
 /* ---------- Start ---------- */
 if('scrollRestoration' in history) history.scrollRestoration='manual';
