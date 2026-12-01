@@ -222,6 +222,11 @@ h1{cursor:default;-webkit-user-select:none;user-select:none}
 .sleigh{position:absolute;top:96px;left:-90px;width:84px;height:auto;opacity:.75;animation:fly 32s linear infinite 5s}
 @keyframes fly{0%{transform:translate(0,0)}14%{transform:translate(calc(100vw + 180px),-46px)}100%{transform:translate(calc(100vw + 180px),-46px)}}
 
+.sound{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;z-index:4;width:40px;height:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(245,248,255,.12);border:1px solid rgba(245,248,255,.28);color:var(--snow);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.sound svg{width:20px;height:20px}
+.sound .off{display:none}
+.sound.muted .on{display:none}
+.sound.muted .off{display:inline}
 footer{position:relative;text-align:center;color:var(--ink);font-size:.98rem;padding:0 20px 56px;margin-top:-6px}
 footer::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:50%;width:100vw;transform:translateX(-50%);background:var(--snow)}
 
@@ -278,6 +283,7 @@ button:focus-visible{outline:3px solid var(--blau);outline-offset:2px}
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
+<button type="button" class="sound" id="soundBtn" aria-label="Sound on" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
 <main>
   <section class="hero">
     <div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i></div>
@@ -616,6 +622,7 @@ function rideSled(){
   if(!ok) for(let n=0;n<400&&!ok;n++){ tx=36+Math.random()*(W-72); ty=70+Math.random()*(LAST.y-140); ok=Math.hypot(tx-SLED.x,ty-SLED.y)>=160 && sledSpotOk(tx,ty); }
   if(!ok) return;
   SLED.busy=true;
+  SFX.sledStart(reduce ? 900 : Math.min(3600, Math.max(1900, Math.hypot(tx-SLED.x,ty-SLED.y)*4.2)));
   const sx=SLED.x, sy=SLED.y, dx=tx-sx, dy=ty-sy, dist=Math.hypot(dx,dy);
   const nx=-dy/dist, ny=dx/dist, bend=(Math.random()<.5?-1:1)*(50+Math.random()*70);
   const c1={x:sx+dx*.3+nx*bend, y:sy+dy*.3+ny*bend}, c2={x:sx+dx*.7-nx*bend*.8, y:sy+dy*.7-ny*bend*.8};
@@ -625,7 +632,7 @@ function rideSled(){
   const dir = dx>=0 ? 1 : -1;
   const dur = Math.min(3600, Math.max(1900, dist*4.2));
   const ease = t => t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
-  if(reduce){ SLED.x=tx; SLED.y=ty; placeSled(tx,ty,0,dir); SLED.busy=false; return; }
+  if(reduce){ SLED.x=tx; SLED.y=ty; placeSled(tx,ty,0,dir); SLED.busy=false; SFX.sledLand(); return; }
   let t0=null, lastSpray=0, ang=0;
   const frame = now=>{
     if(t0===null) t0=now;
@@ -640,6 +647,7 @@ function rideSled(){
     ang += (target-ang)*.18;
     const bob = Math.sin(now/55)*1.4*speed;
     placeSled(x,y+bob,ang+Math.sin(now/90)*2.5*speed,dir);
+    SFX.sledSpeed(speed);
     if(now-lastSpray>35 && speed>.15){
       lastSpray=now;
       const m=Math.hypot(vx,vy)||1, bx=x-vx/m*22, by=y-vy/m*22+6;
@@ -651,6 +659,7 @@ function rideSled(){
     else if(scr<innerHeight*.32) scrollBy(0,(scr-innerHeight*.32)*.12);
     if(raw<1) requestAnimationFrame(frame);
     else {
+      SFX.sledLand();
       SLED.x=tx; SLED.y=ty; SLED.body.classList.remove("land"); void SLED.body.getBBox(); SLED.body.classList.add("land");
       const tk=taken.find(o=>o.sled); if(tk){ tk.x=tx; tk.y=ty; }
       setTimeout(()=>{ placeSled(tx,ty,0,dir); SLED.busy=false; },120);
@@ -783,7 +792,8 @@ const SONG_SRC="music/drew-barrymore.mp3";
 let TT=null, playing=false;
 const song=new Audio(); song.preload="auto"; song.src=SONG_SRC;
 song.addEventListener("playing",()=>{ playing=true; TT&&TT.classList.add("playing"); });
-song.addEventListener("pause",()=>{ playing=false; TT&&TT.classList.remove("playing"); });
+song.addEventListener("pause",()=>{ playing=false; TT&&TT.classList.remove("playing"); SFX.duck(false); });
+song.addEventListener("play",()=>SFX.duck(true));
 song.addEventListener("ended",()=>{ song.currentTime=0; });
 function toggleMusic(g){
   TT=g;
@@ -1234,6 +1244,145 @@ function tick(t){
 }
 function kick(){ if(!running){ running=true; requestAnimationFrame(tick); } }
 kick();
+
+/* ---------- Sounds ----------
+   Everything is synthesized with Web Audio: no files, no music.
+   Ambience: soft wind, a crackling fireplace and, now and then, distant sleigh bells.
+   The sled jingles and swishes through the snow. Browsers only allow sound after a tap,
+   so the ambience fades in with the first tap anywhere. The button top left mutes it. */
+const SFX=(()=>{
+  const AC=window.AudioContext||window.webkitAudioContext, KEY="wintertrail:sound";
+  const noop=()=>{};
+  if(!AC) { document.getElementById("soundBtn").hidden=true; return {sledStart:noop,sledSpeed:noop,sledLand:noop,duck:noop}; }
+  let on=true; try{ on=localStorage.getItem(KEY)!=="off"; }catch(e){}
+  let ctx=null, master, amb, far, noiseBuf, brownBuf, swoosh=null, sledTimer=null, ducked=false;
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  function build(){
+    ctx=new AC();
+    master=ctx.createGain(); master.gain.value=on?1:0; master.connect(ctx.destination);
+    amb=ctx.createGain(); amb.gain.value=0; amb.connect(master);
+    const lp=ctx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=3800; lp.connect(amb);
+    far=ctx.createGain(); far.gain.value=1; far.connect(lp);
+    const len=ctx.sampleRate*2;
+    noiseBuf=ctx.createBuffer(1,len,ctx.sampleRate); const n=noiseBuf.getChannelData(0);
+    for(let i=0;i<len;i++) n[i]=Math.random()*2-1;
+    brownBuf=ctx.createBuffer(1,len,ctx.sampleRate); const b=brownBuf.getChannelData(0); let last=0;
+    for(let i=0;i<len;i++){ last=(last+.02*(Math.random()*2-1))/1.02; b[i]=last*3.5; }
+    wind(); fire(); distantBells();
+    amb.gain.setTargetAtTime(ducked?.35:1.4, ctx.currentTime+.1, 1.2);
+  }
+  function loop(buf){ const s=ctx.createBufferSource(); s.buffer=buf; s.loop=true; s.start(0,Math.random()*1.5); return s; }
+  function wind(){
+    const s=loop(noiseBuf), bp=ctx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=480; bp.Q.value=.9;
+    const g=ctx.createGain(); g.gain.value=.028;
+    const l1=ctx.createOscillator(), l1g=ctx.createGain(); l1.frequency.value=.055; l1g.gain.value=220; l1.connect(l1g).connect(bp.frequency);
+    const l2=ctx.createOscillator(), l2g=ctx.createGain(); l2.frequency.value=.12; l2g.gain.value=.016; l2.connect(l2g).connect(g.gain);
+    l1.start(); l2.start(); s.connect(bp).connect(g).connect(amb);
+  }
+  function fire(){
+    const s=loop(brownBuf), lp=ctx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=220;
+    const g=ctx.createGain(); g.gain.value=.09; s.connect(lp).connect(g).connect(amb);
+    const tick=()=>{
+      setTimeout(tick, rand(50,220));
+      if(!on||ctx.state!=="running") return;
+      const k=Math.random()<.2?Math.ceil(rand(2,4)):1;
+      for(let i=0;i<k;i++) crackle(ctx.currentTime+.01+i*rand(.01,.05));
+    };
+    tick();
+  }
+  function crackle(t){
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf;
+    const f=ctx.createBiquadFilter(); f.type="bandpass"; f.frequency.value=rand(1400,5000); f.Q.value=1.4;
+    const g=ctx.createGain(), v=.03+Math.random()*Math.random()*.16, d=rand(.004,.028);
+    g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    s.connect(f).connect(g).connect(amb); s.start(t,rand(0,1.9),d+.02);
+  }
+  // one small jingle bell: a few inharmonic partials with a quick metallic decay, plus a tiny click
+  function bell(t,vol,dest){
+    const f0=rand(2300,3000), dec=rand(.12,.26);
+    [[1,1],[1.59,.55],[2.33,.4],[3.11,.22]].forEach(([m,a])=>{
+      const o=ctx.createOscillator(), g=ctx.createGain(); o.type="sine"; o.frequency.value=f0*m*rand(.995,1.005);
+      g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(vol*a,t+.002); g.gain.exponentialRampToValueAtTime(.0001,t+dec/m**.3);
+      o.connect(g).connect(dest); o.start(t); o.stop(t+dec+.05);
+    });
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf; const hp=ctx.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=6000;
+    const g=ctx.createGain(); g.gain.setValueAtTime(vol*.5,t); g.gain.exponentialRampToValueAtTime(.0001,t+.012);
+    s.connect(hp).connect(g).connect(dest); s.start(t,rand(0,1.9),.03);
+  }
+  // a shake of the bell strap: several bells hit within a few milliseconds
+  function shake(t,vol,dest){ const k=Math.ceil(rand(3,6)); for(let i=0;i<k;i++) bell(t+rand(0,.045),vol*rand(.5,1),dest); }
+  // gallop rhythm: two shakes close together, then a pause
+  function gallop(t0,dur,vol,dest,envelope){
+    let t=t0, i=0;
+    while(t<t0+dur){
+      const p=(t-t0)/dur, v=vol*(envelope?envelope(p):1);
+      if(v>.0005) shake(t,v,dest);
+      t+= i%2 ? rand(.30,.36) : rand(.15,.19); i++;
+    }
+  }
+  function distantBells(){
+    const next=()=>{
+      setTimeout(next, rand(28000,55000));
+      if(!on||ctx.state!=="running") return;
+      const dur=rand(3.5,5.5);
+      gallop(ctx.currentTime+.1,dur,.022,far,p=>Math.sin(p*Math.PI));
+    };
+    setTimeout(next, rand(7000,14000));
+  }
+  function sledStart(ms){
+    if(!ctx||!on||ctx.state!=="running") return;
+    const t=ctx.currentTime, dur=ms/1000;
+    gallop(t+.02,dur,.05,master,p=>Math.min(1,p*6,(1-p)*4+.15));
+    if(swoosh) try{ swoosh.s.stop(); }catch(e){}
+    const s=loop(noiseBuf), bp=ctx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=700; bp.Q.value=.7;
+    const g=ctx.createGain(); g.gain.value=0; s.connect(bp).connect(g).connect(master);
+    swoosh={s,bp,g};
+    clearTimeout(sledTimer); sledTimer=setTimeout(()=>sledStop(),ms+600);
+  }
+  function sledSpeed(v){
+    if(!swoosh) return;
+    const t=ctx.currentTime;
+    swoosh.g.gain.setTargetAtTime(.11*v,t,.06);
+    swoosh.bp.frequency.setTargetAtTime(600+900*v,t,.08);
+  }
+  function sledStop(){
+    if(!swoosh) return; const w=swoosh; swoosh=null;
+    w.g.gain.setTargetAtTime(0,ctx.currentTime,.08);
+    setTimeout(()=>{ try{ w.s.stop(); }catch(e){} },600);
+  }
+  function sledLand(){
+    if(!ctx||!on||ctx.state!=="running") return;
+    const t=ctx.currentTime+.01;
+    const o=ctx.createOscillator(), g=ctx.createGain(); o.type="sine";
+    o.frequency.setValueAtTime(130,t); o.frequency.exponentialRampToValueAtTime(45,t+.22);
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(.32,t+.008); g.gain.exponentialRampToValueAtTime(.0001,t+.3);
+    o.connect(g).connect(master); o.start(t); o.stop(t+.35);
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf; const lp=ctx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=900;
+    const ng=ctx.createGain(); ng.gain.setValueAtTime(.18,t); ng.gain.exponentialRampToValueAtTime(.0001,t+.25);
+    s.connect(lp).connect(ng).connect(master); s.start(t,rand(0,1.5),.3);
+    shake(t+.02,.035,master);
+    sledStop();
+  }
+  function duck(v){ ducked=v; if(ctx) amb.gain.setTargetAtTime(v?.35:1.4,ctx.currentTime,.4); }
+  const btn=document.getElementById("soundBtn");
+  function paint(){ btn.classList.toggle("muted",!on); btn.setAttribute("aria-pressed",String(on)); btn.setAttribute("aria-label",on?"Sound on":"Sound off"); }
+  function unlock(){
+    if(!on) return;
+    if(!ctx) build();
+    if(ctx.state!=="running") ctx.resume().catch(()=>{});
+  }
+  btn.addEventListener("click",e=>{
+    e.stopPropagation();
+    on=!on; try{ localStorage.setItem(KEY,on?"on":"off"); }catch(err){}
+    paint();
+    if(on){ unlock(); master.gain.setTargetAtTime(1,ctx.currentTime,.15); }
+    else if(ctx){ master.gain.setTargetAtTime(0,ctx.currentTime,.1); sledStop(); }
+  });
+  ["click","touchend","keydown"].forEach(ev=>document.addEventListener(ev,unlock,true));
+  document.addEventListener("visibilitychange",()=>{ if(!ctx) return; if(document.hidden) ctx.suspend().catch(()=>{}); else if(on) ctx.resume().catch(()=>{}); });
+  paint();
+  return {sledStart,sledSpeed,sledLand,duck};
+})();
 
 /* ---------- Start ---------- */
 if('scrollRestoration' in history) history.scrollRestoration='manual';
