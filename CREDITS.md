@@ -1,0 +1,5 @@
+# Sound credits
+
+- `sounds/deer.mp3`: "4 dry snow steps" by Iwan "qubodup" Gabovitch, CC0, https://opengameart.org/content/4-dry-snow-steps (sped up, trimmed, normalized)
+- `sounds/ice.mp3`: "Ice spells" (ice.wav), CC0, https://opengameart.org/content/ice-spells (trimmed, normalized)
+- `sounds/needle.mp3`: "Gramophone Start / Place Needle on Record Turntable", provided by Philipp (leading silence removed, normalized)

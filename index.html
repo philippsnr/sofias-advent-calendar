@@ -156,6 +156,9 @@ h1 .flake{display:inline-block;color:var(--glow);font-size:.5em;vertical-align:.
 .tt .note{font:600 13px Fredoka,sans-serif;fill:#ffcf73;opacity:0}
 .tt.playing .note{animation:note 2.1s ease-out infinite}
 @keyframes note{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(6px,-26px)}}
+.deer{transform-box:fill-box;transform-origin:center bottom}
+.deer.run{animation:deerrun 1.6s linear}
+@keyframes deerrun{0%{transform:none}8%{transform:translate(9px,-5px)}16%{transform:translate(18px,0)}24%{transform:translate(27px,-5px)}32%{transform:translate(36px,0)}40%{transform:translate(45px,-5px)}47%{transform:translate(50px,0) scaleX(-1)}54%{transform:translate(40px,-5px) scaleX(-1)}62%{transform:translate(32px,0) scaleX(-1)}70%{transform:translate(22px,-5px) scaleX(-1)}78%{transform:translate(14px,0) scaleX(-1)}86%{transform:translate(4px,-5px) scaleX(-1)}94%{transform:translate(0,0) scaleX(-1)}100%{transform:none}}
 .xmas{font:600 30px Fredoka,ui-rounded,sans-serif;fill:#a50044;text-anchor:middle;letter-spacing:.01em}
 
 /* penguin */
@@ -278,7 +281,7 @@ button:focus-visible{outline:3px solid var(--blau);outline-offset:2px}
 .gift button{margin-top:24px;background:var(--snow);color:var(--ink)}
 
 @media (prefers-reduced-motion:reduce){
-  .sbody.ride,.pg .jump,.pg .bang,.pg .wob.shake,.fish.go,.splash.go,.polaroid,.aurora i,.star,.shoot,.puff,.zzz,.sleigh,.hatg.tip,.tt.playing .vinyl,.tt.playing .note,.candle.lit .flame,.bubble,.lit .bulbs,.treelights circle.on,.st.open .halo,.st.solved .halo,.st.pop .body,#buddy .wing,#buddy.moving .hop,.shake,dialog[open] .sheet,#finale.show .lidg,#finale.show .rays{animation:none}
+  .sbody.ride,.pg .jump,.pg .bang,.pg .wob.shake,.fish.go,.splash.go,.polaroid,.aurora i,.star,.shoot,.puff,.zzz,.sleigh,.hatg.tip,.deer.run,.tt.playing .vinyl,.tt.playing .note,.candle.lit .flame,.bubble,.lit .bulbs,.treelights circle.on,.st.open .halo,.st.solved .halo,.st.pop .body,#buddy .wing,#buddy.moving .hop,.shake,dialog[open] .sheet,#finale.show .lidg,#finale.show .rays{animation:none}
   #finale.show .rays{opacity:.5}
   .bar i,#buddy{transition:none}
 }
@@ -789,24 +792,43 @@ function turntable(x,y){
   g.addEventListener("click",e=>{ e.stopPropagation(); tap(); });
   g.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); tap(); } });
 }
-/* music: Bryce Vine "Drew Barrymore", played from a local audio file (no ads) */
+/* small sound effects (real recordings, see CREDITS.md) */
+const SFX_FILES={deer:"sounds/deer.mp3",ice:"sounds/ice.mp3",needle:"sounds/needle.mp3"};
+const SFX={};
+for(const k in SFX_FILES){ const a=new Audio(); a.preload="auto"; a.src=SFX_FILES[k]; SFX[k]=a; }
+function playSfx(k){ const a=SFX[k]; if(!a) return null; try{ a.pause(); a.currentTime=0; }catch(e){} const pr=a.play(); if(pr&&pr.catch) pr.catch(()=>{}); return a; }
+
+/* music: Bryce Vine "Drew Barrymore", played from a local audio file (no ads).
+   First the needle drops on the record, then the song starts. */
 const SONG_SRC="music/drew-barrymore.mp3";
-let TT=null, playing=false;
+let TT=null, playing=false, needleOn=false, unlocking=false;
 const song=new Audio(); song.preload="auto"; song.src=SONG_SRC;
-song.addEventListener("playing",()=>{ playing=true; TT&&TT.classList.add("playing"); });
-song.addEventListener("pause",()=>{ playing=false; TT&&TT.classList.remove("playing"); });
+song.addEventListener("playing",()=>{ if(unlocking) return; playing=true; TT&&TT.classList.add("playing"); });
+song.addEventListener("pause",()=>{ if(unlocking||needleOn) return; playing=false; TT&&TT.classList.remove("playing"); });
 song.addEventListener("ended",()=>{ song.currentTime=0; });
+SFX.needle.addEventListener("ended",()=>{ if(needleOn){ needleOn=false; startSong(); } });
 function toggleMusic(g){
   TT=g;
-  if(!song.paused){ song.pause(); return; }
-  TT.classList.add("playing");
-  const pr=song.play();
-  if(pr&&pr.catch) pr.catch(()=>{ TT.classList.remove("playing"); say(...ttPos(),"The record player can’t reach the music right now."); });
+  if(needleOn){ needleOn=false; SFX.needle.pause(); TT.classList.remove("playing"); return; }
+  if(!song.paused&&!unlocking){ song.pause(); return; }
+  // iPhones only let the song start later if it was touched once during this tap
+  unlocking=true; song.muted=true;
+  const u=song.play();
+  const done=()=>{ try{ song.pause(); song.currentTime=0; }catch(e){} song.muted=false; unlocking=false; };
+  if(u&&u.then) u.then(done).catch(done); else done();
+  needleOn=true; TT.classList.add("playing");
+  const n=SFX.needle; try{ n.currentTime=0; }catch(e){}
+  const np=n.play(); if(np&&np.catch) np.catch(()=>{ if(needleOn){ needleOn=false; startSong(); } });
   found("turntable");
+}
+function startSong(){
+  const go=()=>{ song.muted=false; const pr=song.play(); if(pr&&pr.catch) pr.catch(()=>{ TT.classList.remove("playing"); say(...ttPos(),"The record player can’t reach the music right now."); }); };
+  if(unlocking) setTimeout(go,150); else go();
 }
 function ttPos(){ const m=TT.transform.baseVal.consolidate().matrix; return [m.e,m.f-34]; }
 function reindeer(x,y){
-  const g=el("g",{transform:`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${x<W/2?1:-1} 1)`},scenery);
+  const g0=el("g",{transform:`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${x<W/2?1:-1} 1)`},scenery);
+  const g=el("g",{class:"deer"},g0);
   el("ellipse",{cx:2,cy:21,rx:21,ry:3.5,fill:"#0e1530",opacity:.22},g);
   [[-11,"#8a5a3c"],[-5,"#a86b45"],[6,"#8a5a3c"],[11,"#a86b45"]].forEach(([lx,c])=>{ el("rect",{x:lx-1.5,y:4,width:3.2,height:16,rx:1.5,fill:c},g); el("rect",{x:lx-1.8,y:17.5,width:3.8,height:3,rx:1,fill:"#3b2414"},g); });
   el("circle",{cx:-15,cy:-2,r:3.2,fill:"#f5f8ff"},g);
@@ -821,6 +843,12 @@ function reindeer(x,y){
   el("circle",{cx:26.5,cy:-13.5,r:2.7,fill:"#e0314f"},g);
   el("path",{d:"M9 -3 Q13 0 17 -4",fill:"none",stroke:"#a50044","stroke-width":2.6,"stroke-linecap":"round"},g);
   el("circle",{cx:13,cy:0,r:1.9,fill:"#ffcf73"},g);
+  egg(g0,"reindeer",()=>{
+    if(g.classList.contains("run")) return;
+    playSfx("deer");
+    if(reduce) return;
+    g.classList.add("run"); setTimeout(()=>g.classList.remove("run"),1650);
+  });
 }
 function gingerbread(x,y){
   const g=el("g",{transform:`translate(${x.toFixed(1)} ${y.toFixed(1)})`},scenery);
@@ -888,6 +916,7 @@ const photoGifts = PHOTOS.map((ph,i)=>{
   const tap=()=>{
     if(solved>=PHOTOS[i].after) return openPhoto(i);
     wob.classList.remove("shake"); void wob.getBBox(); wob.classList.add("shake");
+    playSfx("ice");
     say(x,y-38,`Frozen ❄️ Unlocks on December ${PHOTOS[i].after}`);
   };
   g.addEventListener("click",e=>{ e.stopPropagation(); tap(); });
