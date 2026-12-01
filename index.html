@@ -630,6 +630,7 @@ function rideSled(){
   if(!ok) for(let n=0;n<400&&!ok;n++){ tx=36+Math.random()*(W-72); ty=70+Math.random()*(LAST.y-140); ok=Math.hypot(tx-SLED.x,ty-SLED.y)>=160 && sledSpotOk(tx,ty); }
   if(!ok) return;
   SLED.busy=true;
+  playSfx("sled");
   const sx=SLED.x, sy=SLED.y, dx=tx-sx, dy=ty-sy, dist=Math.hypot(dx,dy);
   const nx=-dy/dist, ny=dx/dist, bend=(Math.random()<.5?-1:1)*(50+Math.random()*70);
   const c1={x:sx+dx*.3+nx*bend, y:sy+dy*.3+ny*bend}, c2={x:sx+dx*.7-nx*bend*.8, y:sy+dy*.7-ny*bend*.8};
@@ -793,37 +794,26 @@ function turntable(x,y){
   g.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); tap(); } });
 }
 /* small sound effects (real recordings, see CREDITS.md) */
-const SFX_FILES={deer:"sounds/deer.mp3",ice:"sounds/ice.mp3",needle:"sounds/needle.mp3"};
+const SFX_FILES={deer:"sounds/deer.mp3",ice:"sounds/ice.mp3",sled:"sounds/sled.mp3"};
 const SFX={};
 for(const k in SFX_FILES){ const a=new Audio(); a.preload="auto"; a.src=SFX_FILES[k]; SFX[k]=a; }
 function playSfx(k){ const a=SFX[k]; if(!a) return null; try{ a.pause(); a.currentTime=0; }catch(e){} const pr=a.play(); if(pr&&pr.catch) pr.catch(()=>{}); return a; }
 
 /* music: Bryce Vine "Drew Barrymore", played from a local audio file (no ads).
-   First the needle drops on the record, then the song starts. */
+   The file starts with the needle dropping on the record; its crackle fades into the song. */
 const SONG_SRC="music/drew-barrymore.mp3";
-let TT=null, playing=false, needleOn=false, unlocking=false;
+let TT=null, playing=false;
 const song=new Audio(); song.preload="auto"; song.src=SONG_SRC;
-song.addEventListener("playing",()=>{ if(unlocking) return; playing=true; TT&&TT.classList.add("playing"); });
-song.addEventListener("pause",()=>{ if(unlocking||needleOn) return; playing=false; TT&&TT.classList.remove("playing"); });
+song.addEventListener("playing",()=>{ playing=true; TT&&TT.classList.add("playing"); });
+song.addEventListener("pause",()=>{ playing=false; TT&&TT.classList.remove("playing"); });
 song.addEventListener("ended",()=>{ song.currentTime=0; });
-SFX.needle.addEventListener("ended",()=>{ if(needleOn){ needleOn=false; startSong(); } });
 function toggleMusic(g){
   TT=g;
-  if(needleOn){ needleOn=false; SFX.needle.pause(); TT.classList.remove("playing"); return; }
-  if(!song.paused&&!unlocking){ song.pause(); return; }
-  // iPhones only let the song start later if it was touched once during this tap
-  unlocking=true; song.muted=true;
-  const u=song.play();
-  const done=()=>{ try{ song.pause(); song.currentTime=0; }catch(e){} song.muted=false; unlocking=false; };
-  if(u&&u.then) u.then(done).catch(done); else done();
-  needleOn=true; TT.classList.add("playing");
-  const n=SFX.needle; try{ n.currentTime=0; }catch(e){}
-  const np=n.play(); if(np&&np.catch) np.catch(()=>{ if(needleOn){ needleOn=false; startSong(); } });
+  if(!song.paused){ song.pause(); return; }
+  TT.classList.add("playing");
+  const pr=song.play();
+  if(pr&&pr.catch) pr.catch(()=>{ TT.classList.remove("playing"); say(...ttPos(),"The record player can’t reach the music right now."); });
   found("turntable");
-}
-function startSong(){
-  const go=()=>{ song.muted=false; const pr=song.play(); if(pr&&pr.catch) pr.catch(()=>{ TT.classList.remove("playing"); say(...ttPos(),"The record player can’t reach the music right now."); }); };
-  if(unlocking) setTimeout(go,150); else go();
 }
 function ttPos(){ const m=TT.transform.baseVal.consolidate().matrix; return [m.e,m.f-34]; }
 function reindeer(x,y){
