@@ -630,7 +630,9 @@ function rideSled(){
   if(!ok) for(let n=0;n<400&&!ok;n++){ tx=36+Math.random()*(W-72); ty=70+Math.random()*(LAST.y-140); ok=Math.hypot(tx-SLED.x,ty-SLED.y)>=160 && sledSpotOk(tx,ty); }
   if(!ok) return;
   SLED.busy=true;
-  playSfx("sled");
+  // the sled sound fades out at the end of its file: start late enough that it ends when the sled lands
+  { const ride=reduce?.6:Math.min(3600,Math.max(1900,Math.hypot(tx-SLED.x,ty-SLED.y)*4.2))/1000, len=SFX.sled.duration||3.7;
+    playSfx("sled",Math.max(0,len-ride-.05)); }
   const sx=SLED.x, sy=SLED.y, dx=tx-sx, dy=ty-sy, dist=Math.hypot(dx,dy);
   const nx=-dy/dist, ny=dx/dist, bend=(Math.random()<.5?-1:1)*(50+Math.random()*70);
   const c1={x:sx+dx*.3+nx*bend, y:sy+dy*.3+ny*bend}, c2={x:sx+dx*.7-nx*bend*.8, y:sy+dy*.7-ny*bend*.8};
@@ -797,7 +799,7 @@ function turntable(x,y){
 const SFX_FILES={deer:"sounds/deer.mp3",ice:"sounds/ice.mp3",sled:"sounds/sled.mp3"};
 const SFX={};
 for(const k in SFX_FILES){ const a=new Audio(); a.preload="auto"; a.src=SFX_FILES[k]; SFX[k]=a; }
-function playSfx(k){ const a=SFX[k]; if(!a) return null; try{ a.pause(); a.currentTime=0; }catch(e){} const pr=a.play(); if(pr&&pr.catch) pr.catch(()=>{}); return a; }
+function playSfx(k,from=0){ const a=SFX[k]; if(!a) return null; try{ a.pause(); a.currentTime=from; }catch(e){} const pr=a.play(); if(pr&&pr.catch) pr.catch(()=>{}); return a; }
 
 /* music: Bryce Vine "Drew Barrymore", played from a local audio file (no ads).
    The file starts with the needle dropping on the record; its crackle fades into the song. */
