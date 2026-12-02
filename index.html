@@ -149,7 +149,8 @@ h1 .flake{display:inline-block;color:var(--glow);font-size:.5em;vertical-align:.
 .candle .flame,.candle .cglow{opacity:0;transition:opacity .8s}
 .candle.lit .flame{opacity:1;transform-box:fill-box;transform-origin:center bottom;animation:flick 1.6s ease-in-out infinite}
 .candle.lit .cglow{opacity:1}
-.candle{cursor:pointer}
+.candle{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.candle:focus{outline:none}
 @keyframes flick{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(.88,1.08) rotate(3deg)}}
 .tt{cursor:pointer}
 .tt:focus{outline:none}
