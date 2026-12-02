@@ -108,6 +108,9 @@ h1 .flake{display:inline-block;color:var(--glow);font-size:.5em;vertical-align:.
 .st.solved .body{filter:url(#glow)}
 .st.solved .shine{opacity:.75}
 .st.solved .shine2{opacity:.6}
+.st.solved.ignite .halo{animation:ignite 1.6s cubic-bezier(.2,.8,.3,1),glowb 3s ease-in-out 1.6s infinite}
+.st.solved.ignite .body{animation:pop 1s ease}
+@keyframes ignite{0%{opacity:0;transform:scale(.5)}35%{opacity:1;transform:scale(2.4)}100%{opacity:1;transform:scale(1.45)}}
 @keyframes glowb{0%,100%{opacity:1;transform:scale(1.45)}50%{opacity:.6;transform:scale(1.3)}}
 .st.solved.g .ball{fill:url(#gGarnet)}
 .st.solved.b .ball{fill:url(#gBlue)}
@@ -146,6 +149,7 @@ h1 .flake{display:inline-block;color:var(--glow);font-size:.5em;vertical-align:.
 .candle .flame,.candle .cglow{opacity:0;transition:opacity .8s}
 .candle.lit .flame{opacity:1;transform-box:fill-box;transform-origin:center bottom;animation:flick 1.6s ease-in-out infinite}
 .candle.lit .cglow{opacity:1}
+.candle{cursor:pointer}
 @keyframes flick{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(.88,1.08) rotate(3deg)}}
 .tt{cursor:pointer}
 .tt:focus{outline:none}
@@ -281,7 +285,7 @@ button:focus-visible{outline:3px solid var(--blau);outline-offset:2px}
 .gift button{margin-top:24px;background:var(--snow);color:var(--ink)}
 
 @media (prefers-reduced-motion:reduce){
-  .sbody.ride,.pg .jump,.pg .bang,.pg .wob.shake,.fish.go,.splash.go,.polaroid,.aurora i,.star,.shoot,.puff,.zzz,.sleigh,.hatg.tip,.deer.run,.tt.playing .vinyl,.tt.playing .note,.candle.lit .flame,.bubble,.lit .bulbs,.treelights circle.on,.st.open .halo,.st.solved .halo,.st.pop .body,#buddy .wing,#buddy.moving .hop,.shake,dialog[open] .sheet,#finale.show .lidg,#finale.show .rays{animation:none}
+  .sbody.ride,.pg .jump,.pg .bang,.pg .wob.shake,.fish.go,.splash.go,.polaroid,.aurora i,.star,.shoot,.puff,.zzz,.sleigh,.hatg.tip,.deer.run,.tt.playing .vinyl,.tt.playing .note,.candle.lit .flame,.bubble,.lit .bulbs,.treelights circle.on,.st.open .halo,.st.solved .halo,.st.pop .body,.st.solved.ignite .halo,.st.solved.ignite .body,#buddy .wing,#buddy.moving .hop,.shake,dialog[open] .sheet,#finale.show .lidg,#finale.show .rays{animation:none}
   #finale.show .rays{opacity:.5}
   .bar i,#buddy{transition:none}
 }
@@ -321,7 +325,7 @@ button:focus-visible{outline:3px solid var(--blau);outline-offset:2px}
       <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     </defs>
   </svg>
-  <footer>Made with love, for you.</footer>
+  <footer>Made with love</footer>
 
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -762,8 +766,11 @@ function adventwreath(x,y){
   el("ellipse",{cx:0,cy:6,rx:26,ry:9,fill:"none",stroke:"#3f8a6f","stroke-width":2.4,"stroke-dasharray":"3 5"},g);
   [[-22,1],[-10,14],[13,14],[23,3],[0,-3]].forEach(([bx,by])=>el("circle",{cx:bx,cy:by,r:1.8,fill:"#e0314f"},g));
   [[-17,12.5],[-6,14.8],[6,14.8],[17,12.5]].forEach(([cx0,by],k)=>{
-    const c=el("g",{class:"candle"},g);
+    const c=el("g",{class:"candle",role:"button",tabindex:"0","aria-label":"Candle"},g);
+    el("rect",{x:cx0-6,y:by-32,width:12,height:34,fill:"transparent"},c);
     el("circle",{cx:cx0,cy:by-23,r:11,fill:"url(#gLamp)",class:"cglow"},c);
+    const light=e=>{ e.stopPropagation(); c.manual=!c.manual; c.classList.toggle("lit", c.manual || solved>=(k+1)*6); };
+    c.addEventListener("click",light); c.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); light(e); } });
     el("rect",{x:cx0-3,y:by-18,width:6,height:18,rx:1.2,fill:k%2?"#1f5fb0":"#a50044"},c);
     el("rect",{x:cx0-3,y:by-18,width:2,height:18,rx:1,fill:"#fff",opacity:.25},c);
     el("path",{d:`M${cx0} ${by-18} V${by-21}`,stroke:"#1b2547","stroke-width":1.2},c);
@@ -1080,7 +1087,7 @@ function render(popN){
   segs.forEach((s,i)=>s.classList.toggle("lit", i+2<=solved));
   treeBulbs.forEach((c,i)=>c.classList.toggle("on", solved>=TOTAL || i < Math.floor(solved/TOTAL*treeBulbs.length)));
   BT.classList.toggle("done", solved>=TOTAL);
-  CANDLES.forEach((c,k)=>c.classList.toggle("lit", solved>=(k+1)*6));
+  CANDLES.forEach((c,k)=>c.classList.toggle("lit", !!c.manual || solved>=(k+1)*6));
   document.getElementById("count").textContent = `${solved} of ${TOTAL}`;
   document.getElementById("barfill").style.width = (solved/TOTAL*100)+"%";
   updateNotice();
@@ -1167,8 +1174,16 @@ function openStation(n){
   const inp=body.querySelector("#ans"); if(inp) setTimeout(()=>inp.focus(),60);
 }
 
+let pendingLight=0;
+sheet.addEventListener("close",()=>{
+  const n=pendingLight; if(!n) return; pendingLight=0;
+  const st=stations[n-1], r=st.getBoundingClientRect();
+  scrollTo({top:r.top+scrollY+r.height/2-innerHeight/2,behavior:reduce?"auto":"smooth"});
+  setTimeout(()=>{ render(n); st.classList.remove("ignite"); void st.getBBox(); st.classList.add("ignite"); setTimeout(()=>st.classList.remove("ignite"),1700); }, reduce?0:650);
+});
 async function solve(n){
-  solved=Math.max(solved,n); writeLocal(n); render(n);
+  solved=Math.max(solved,n); writeLocal(n);
+  if(n===TOTAL) render(n); else pendingLight=n;
   writeRemote(n); notify(n);
   sparkle();
   if(n===TOTAL){ closeSheet(); setTimeout(showFinale,700); return; }
